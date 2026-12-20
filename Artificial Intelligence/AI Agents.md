@@ -2,12 +2,19 @@
 
 Copyright &copy; 2026, [Pexers](https://github.com/Pexers)
 
-An AI agent combines a model, a harness and an environment. It can work through multi-step tasks such as reading, editing and running code.
+An AI agent combines a model, a harness and an environment so it can work through multi-step tasks on its own, such as reading, editing and running code.
 
 ## Agent Components
 
-- **Model** - The engine that does the thinking (e.g., Claude, GPT, Gemini, GLM, Llama). It runs on a provider's servers or locally on your hardware. Models are stateless: they receive a context, return a response and remember nothing between calls (see [Large Language Models](./Large%20Language%20Models.md)).
-- **Harness** - The runtime that wraps the model and connects it to the environment (e.g., Claude Code, Codex CLI, Pi, GitHub Copilot). It runs the execution loop, keeps state, chooses tools and executes tool calls.
+```text
+User ◄──► Harness (loop, state, tools) ◄──► Model (stateless)
+             │
+             ▼
+        Environment (files, terminal, APIs)
+```
+
+- **Model** - The engine that does the thinking (e.g., Claude, GPT, Gemini, GLM, Llama). It runs on a provider's servers behind an API, or locally on your hardware. Models are stateless: they receive a context, return a response and remember nothing between calls (see [Large Language Models](./Large%20Language%20Models.md)).
+- **Harness** - The runtime that wraps the model and connects it to the environment (e.g., Claude Code, Codex CLI, Pi, GitHub Copilot). It runs the execution loop, keeps state across calls, controls which tools the model can use, enforces permissions and guardrails, and executes tool calls.
 - **Environment** - What the agent can see and act on: a local filesystem, a sandboxed container, a terminal, external APIs, the web, databases, or workspaces such as Microsoft 365.
 - **Agent** - The combination of model + harness + environment working together. For example:
 	- Claude + Claude Code (harness) + your local filesystem (environment).
@@ -16,7 +23,7 @@ An AI agent combines a model, a harness and an environment. It can work through 
 	- Claude or GPT + GitHub Copilot agent mode (harness) + your IDE and terminal (environment).
 - **Product** - The user-facing application that bundles a UI, a harness, one or more models and a hosted environment (e.g., ChatGPT, Microsoft Copilot). Developer tools like Claude Code or Pi are mostly a harness: you bring your own API keys and environment.
 
-The model is only one part of an agent, like the engine of a car. Training a new model is out of reach for most people and companies. The practical ways to improve an agent are better harness instructions and tools, and a better environment with clear code, fast tests and good documentation.
+The model is only one part of an agent, like the engine of a car. Training a new model is out of reach for most people and companies. The practical ways to improve an agent are to improve the harness (instructions, tools, permissions) and the environment (e.g., clear code, fast tests, good documentation).
 
 ## Execution Flow
 
@@ -34,9 +41,9 @@ A turn can last hours and contain hundreds of model provider requests.
 The **context** is everything the model receives in a request: the system prompt, instructions, tool definitions, the conversation so far, and every tool call and result. A **session** is the sequence of turns that builds up that context.
 
 Context needs careful management:
-- Each request is billed based on its context size.
-- Each model has a maximum context size, the [context window](./Large%20Language%20Models.md#context-window). Quality can drop before it fills.
-- In long sessions, harnesses use **context compaction** to replace older turns with a summary.
+- Every request is billed by the size of its context.
+- Every model has a maximum context size, the [context window](./Large%20Language%20Models.md#context-window), and quality drops well before reaching it (see [Smart Zone Vs Dumb Zone](./Large%20Language%20Models.md#smart-zone-vs-dumb-zone)).
+- In long sessions, harnesses free up space by **clearing** (starting a fresh session) or using **context compaction** (replacing older turns with a summary).
 
 ### Statelessness
 
@@ -56,37 +63,88 @@ Any instruction that fails these checks uses context without improving the agent
 
 ## Subagents
 
-To avoid filling the main context, many harnesses let the main agent give work to **subagents**. A subagent starts with a fresh context, spends the tokens it needs (e.g., exploring a codebase), and sends a short summary back to the main agent.
+To avoid filling the main context, many harnesses let the main agent delegate work to **subagents**. A subagent starts with a fresh context, spends as many tokens as it needs (e.g., exploring a codebase), and returns only a short summary to the main agent.
 
 The main agent (the _orchestrator_) can also run several subagents in parallel on independent tasks. Each subagent can have its own system prompt, model and effort level.
 
-The orchestrator and workers do not need the same effort level. The orchestrator manages the task graph, merges work and checks progress. Workers solve their assigned tickets. Medium effort is a reasonable default for both. Use higher effort for hard reasoning and lower effort for mechanical work (see [Effort](./Large%20Language%20Models.md#effort)). In a long `/implement-spec` run, keep the orchestrator focused and give isolated implementation work to subagents.
+The orchestrator and its worker subagents do not need the same effort level (see [Effort](./Large%20Language%20Models.md#effort)). The orchestrator coordinates tasks and combines results, while workers handle isolated work. Medium effort is a good default for both: use higher effort for hard reasoning and lower effort for mechanical tasks. Delegating heavy work to subagents also keeps the orchestrator's context small.
 
 ## Agent-Assisted Development
 
-A **spec** is a written agreement about what to build. It describes the required behavior, user-facing outcomes, edge cases and acceptance criteria. It leaves implementation details to the developer or agent.
+Coding agents perform best with clear goals and fast feedback. A common workflow has five steps:
 
-Coding agents perform better when implementation work has a written specification and frequent feedback.
+```text
+┌───────┐     ┌──────┐     ┌─────────┐     ┌───────────┐     ┌────────┐
+│ Grill │ ──► │ Spec │ ──► │ Tickets │ ──► │ Implement │ ──► │ Review │
+└───────┘     └──────┘     └─────────┘     └───────────┘     └────────┘
+align on      agree on     split into      build with        Standards
+the idea      behavior     task graph      TDD at seams       & Spec
+```
 
-### Recommended Workflow
+1. **Grill the idea** - Pressure-test the idea with the agent to align on the problem, constraints and edge cases before building.
+2. **Create a spec** - Write an agreement on what to build. A **spec** describes the required behavior, user-facing outcomes, edge cases and acceptance criteria, while leaving implementation details to the developer or agent.
+3. **Create tickets** - Split the spec into small tasks with explicit blocking dependencies. Small tickets keep each task inside the [smart zone](./Large%20Language%20Models.md#smart-zone-vs-dumb-zone) and let independent work run in parallel.
+4. **Implement** - Work through the tickets using automated checks and tests for fast feedback.
+5. **Review** - Check the finished diff for issues that couldn't be caught during implementation, then verify the running application end to end.
 
-Start with a written spec and turn it into small tickets. A **seam** is a public boundary for testing, such as a public function or API. Test behavior at seams instead of testing private methods or internal variables.
+### Testing and Feedback
 
-If a harness provides [`/implement-spec`](https://github.com/mattpocock/skills/blob/main/docs/engineering/implement-spec.md), invoke it explicitly with a spec or ticket issue number. It works best for a spec with tickets that block each other and should be built in one run. Use `/implement` for one ticket at a time or a small change with no dependency graph.
+Fast feedback loops raise output quality. Run type checks and focused tests during implementation, and run the full test suite once at the end.
 
-The orchestrator skill runs the implementation loop from the spec and tickets:
+- **Test-Driven Development (TDD)** - Write a failing test first (_red_), write the smallest code to make it pass (_green_), and repeat one slice at a time.
+- **Seams** - A **seam** is a public boundary for testing, such as a public function or API. Test behavior at seams instead of private methods or internal variables, so tests don't break when internals change.
+- **Avoid tautological tests** - Don't write assertions that recompute the expected value with the same logic as the code under test (e.g., asserting `add(a, b) == a + b`). Expected values should come from an independent source such as a worked example or the spec.
 
-1. Read the spec and tickets as a task graph. Tickets whose blockers are complete can start in parallel.
-2. Optionally use an exploration subagent to document the codebase for the implementers.
-3. Create an integration branch and an isolated worktree for each implementer.
-4. Build each ticket with test-first development. Each implementer starts from the integration branch and merges its latest changes before reporting completion.
-5. Merge completed work into the integration branch. Start a newly unblocked ticket as soon as its blockers land.
-6. When every ticket has landed, review the full integration branch once. One review checks standards and conventions. The other checks the spec for missing requirements, wrong behavior and work that was not requested.
-7. Send the review findings to a fix subagent. Check those fixes, run the full test suite and verify the application.
-8. Resolve the tickets. Open a draft pull request if the tracker uses pull requests or the user requests one. Then clean up the worktrees.
+### Execution Approaches
 
-The harness needs background subagents and isolated Git worktrees. Worktrees prevent overlapping sessions, but they do not prevent merge conflicts. The spec or tickets should define shared names and file ownership for tickets that may interact.
+There are three main ways to work through a spec's tickets:
 
-An orchestrator agent costs more tokens than a deterministic script, but it can adapt its decisions to the codebase and task graph. A deterministic script is faster, cheaper and more reliable for fully unattended work. It also needs infrastructure, sandboxing and maintenance. Manual `/implement` runs keep every ticket in the user's context. The user must dispatch and track each ticket.
+| Approach                 | How it works                                                                                                                                      | Trade-offs                                                                                                     |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| **Manual loop**          | Run one ticket per session (e.g., `/implement`), dispatching and reviewing each step yourself.                                                    | Full control, but needs your attention at every step. Best for small tasks or work with no dependency graph.   |
+| **Orchestrator agent**   | One main agent reads the spec and tickets as a task graph and runs subagents in parallel (e.g., [`/implement-spec`](https://github.com/mattpocock/skills/blob/main/docs/engineering/implement-spec.md)). | Needs no extra infrastructure and adapts to surprises, but costs more tokens and defers review to the end.     |
+| **Deterministic script** | An external script or CI loop feeds tickets to an agent in isolated sandboxes (e.g., [Sandcastle](https://github.com/mattpocock/sandcastle)).     | Faster, cheaper and more reliable for unattended (_AFK_) runs, but requires building and maintaining scripts and sandboxes. |
 
-Keep the spec and tickets outside the conversation context. Subagents start with fresh context and end after they return their work, so you do not clear individual subagent contexts. Clear or compact the main orchestrator session when its context fills up. Clearing starts a fresh session and is usually fastest. The spec and tickets preserve the details.
+An orchestrator workflow requires a harness with background subagents and isolated Git worktrees:
+
+```text
+Spec & Tickets
+      │
+      ▼
+Orchestrator ──┬── worktree 1 ──► Implementer (TDD) ──┐
+               ├── worktree 2 ──► Implementer (TDD) ──┼──► Integration branch
+               └── next ready ──► Implementer (TDD) ──┘            │
+                                                                   ▼
+                                                              Final review
+```
+
+1. Read the spec and tickets as a **task graph**, not a flat list. Tickets whose blockers have landed form the current **frontier** and start in parallel.
+2. Optionally run an exploration subagent to map the codebase for implementers.
+3. Create an **integration branch** and a separate worktree for each implementer subagent.
+4. Each implementer builds its ticket with TDD, merges the latest integration branch into its own branch, and lands its work cleanly back to the integration branch. Newly unblocked tickets start as soon as their blockers land.
+5. Once every ticket has landed, run code review once over the full integration branch (running it mid-run flags unbuilt tickets as missing requirements), apply fixes, run the full test suite and verify the application.
+6. Resolve the tickets, open a pull request if the tracker uses PRs or the user asks for one, and clean up the worktrees.
+
+Worktrees isolate parallel sessions, but they have two limits: they don't prevent merge conflicts on shared files (add blocking edges or agree on shared names upfront), and they only contain Git-tracked files (tests needing untracked fixtures or local databases may need the main checkout).
+
+### Two-Axis Code Review
+
+Review the finished diff along two separate axes (often using parallel subagents), so passing one doesn't hide failures in the other:
+
+```text
+              ┌──► Standards review ──┐
+Full diff ────┤                       ├──► Fixes ──► Full test suite
+              └──► Spec review      ──┘
+```
+
+- **Standards review** - Checks the diff against repository conventions, style rules and common code smells (such as duplicated code or unclear names).
+- **Spec review** - Checks the diff against the written spec to catch missing requirements, wrong behavior and unrequested changes (_scope creep_).
+
+### Managing Context
+
+Keep the spec and tickets outside the chat (in files or an issue tracker), so the conversation history stays disposable. Subagents start with a fresh context and end once they return their result, so you don't clear individual subagents.
+
+For the main session (or orchestrator), decide between tickets whether to **continue**, **compact** or **clear**:
+- **Continue** while context usage stays low and well inside the smart zone.
+- **Compact** if you want to keep a summary of prior exploration in the same session.
+- **Clear** once context gets large. Clearing is usually faster and cheaper because it restores the full smart zone, while the spec and tickets preserve the details.
