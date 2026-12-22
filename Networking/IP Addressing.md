@@ -71,7 +71,7 @@ A public IP address identifies a device on the Internet. A private IP address id
 
 ## DHCP
 
-The **Dynamic Host Configuration Protocol (DHCP)** automatically gives a device an IP address, subnet mask, default gateway and DNS servers when it joins a network. The address is _leased_ for a limited time, and the device must renew the lease to keep it. DHCP runs over UDP, on port 67 (server) and 68 (client), in four steps (DORA):
+The **Dynamic Host Configuration Protocol (DHCP)** automatically gives a device an IP address, subnet mask, default gateway and DNS servers when it joins a network. The address is _leased_ for a limited time, and the device must renew the lease to keep it. DHCP runs over UDP, since there's no IP address for TCP yet, on port 67 (server) and 68 (client), in four steps (DORA):
 
 1. **Discover**: the new device broadcasts a message looking for DHCP servers.
 2. **Offer**: a DHCP server offers an available IP address.
