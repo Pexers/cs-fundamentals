@@ -2,38 +2,48 @@
 
 Copyright &copy; 2025, [Pexers](https://github.com/Pexers)
 
-Version control, also known as source control, is the practice of tracking and managing changes to code. It's a standard practice for high-performing development and DevOps teams. It lets developers work in parallel, review the history of changes and roll back mistakes, and helps teams stay efficient as they grow.
+Version control, also known as source control, is the practice of tracking and managing changes to code over time. It lets developers work in parallel, inspect history, and roll back mistakes.
+
+Version control systems fall into two models:
+- **Centralized** (e.g., Subversion): a single central server holds the repository and its full history.
+- **Distributed** (e.g., Git): every developer has a full local copy of the repository and its history, so commits, branching and history inspection work offline.
 
 ## Git
 
-Git is a free and open-source distributed version control system, designed to handle everything from small to very large projects with speed and efficiency.
+Git is a free, open-source distributed version control system.
 
 **GitHub is not Git**. GitHub is a hosting service for Git repositories. Other services, such as GitLab and Bitbucket, do the same.
 
 The Git workflow is divided into three areas:
 - **Working Area / Directory**: where we add, modify or delete files. Git doesn't record these changes until they are staged. New files stay _untracked_ until they are added.
 - **Staging Area or Index**: where changes from the working area are prepared for the next commit. It tells Git which changes go into the next commit (a commit is a snapshot of the project at a point in time).
-- **Git Repository**: the `.git` directory, where Git stores all commits, branches and history. Committing moves the staged changes into the repository.
+- **Git Repository**: the `.git` directory, where Git stores all commits, branches and history. Committing saves the staged snapshot into the repository.
+
+### Merge Vs Rebase
+
+Both integrate changes from one branch into another, but they handle history differently:
+- **Merge**: combines two branches by creating a merge commit (or fast-forwarding if the target branch has no new commits). It preserves the exact history and is safe on shared branches.
+- **Rebase**: replays commits from one branch onto the tip of another, creating new commits with new hashes. It produces a linear history, so never rebase commits already pushed to a shared branch.
 
 ### Daily Git Workflow
 
 1. Before starting a new feature, pull the latest changes from the main branch using `git pull`.
 2. Review the latest changes using `git log`, and `git show COMMIT_SHA` for details.
-3. Create a new branch for the feature using `git checkout -b BRANCH`.
+3. Create a new branch for the feature using `git switch -c BRANCH`.
 4. Develop the feature.
-5. Stage and commit the changes, without pushing.
-6. Rebase the feature branch on the latest main branch using `git pull --rebase ALIAS MAIN`.
-7. Push the feature branch using `git push ALIAS BRANCH`. If the branch was pushed before the rebase, force push it using `git push --force-with-lease ALIAS BRANCH` (a safer `-f` that won't overwrite commits you haven't fetched).
-8. Merge the feature into the main branch:
-    - _option 1_:
-        - On the main branch, pull the feature branch and rebase the main branch onto it using `git pull --rebase ALIAS BRANCH`.
-        - Push to the main branch using `git push`.
-    - _option 2_:
-        - Create a Pull Request on a hosting service, such as GitHub, so that it can be reviewed and merged into the code base.
+5. Stage and commit the changes.
+6. Rebase the feature branch onto the latest main branch using `git pull --rebase ALIAS MAIN`.
+7. Push the feature branch using `git push -u ALIAS BRANCH`. If the branch was pushed before the rebase, force push it using `git push --force-with-lease ALIAS BRANCH` (aborts if the remote branch has commits your local remote-tracking branch doesn't know about; add `--force-if-includes` if a tool auto-fetches in the background).
+8. Integrate the feature into the main branch:
+    - _option 1 (recommended for teams)_:
+        - Create a Pull Request (or Merge Request) on a hosting service, such as GitHub, so that it can be reviewed and merged into the codebase.
+    - _option 2 (local merge)_:
+        - Switch to the main branch, pull the latest changes, merge the feature branch using `git merge BRANCH` (fast-forwards if the feature branch was just rebased onto main), and push with `git push`.
 
 ### Git CLI cheatsheet
 
 Some definitions:
+- `HEAD` is a pointer to the current branch or commit checked out in your working directory.
 - `origin` is the default alias Git gives to the remote repository you cloned from. The alias is stored in your local configuration, not in the remote repository.
 - An _upstream branch_ is the remote branch that a local branch tracks. Commands such as `git pull` and `git push` use it by default.
 
@@ -42,16 +52,17 @@ Some definitions:
 ```sh
 # List configurations
 $ git config --list
+$ git config --list --show-origin  # Include the file where each setting is defined
 $ git config --get init.defaultBranch  # Get specific configuration
 
-# Configure the user information and editor used across all local repositories
-$ git config --global user.name USERNAME
+# Configure or remove global settings across all local repositories
+$ git config --global user.name "NAME"
 $ git config --global user.email EMAIL
 $ git config --global core.editor EDITOR
-$ git config --global core.editor "code --wait" # Example for VS Code
+$ git config --global --unset KEY  # Remove a global setting
 
 # Initialize a directory as a Git repository
-$ git init DIR
+$ git init [DIR]
 
 # Clone an entire repository from a hosted location via URL
 $ git clone URL [DIR]
@@ -61,7 +72,8 @@ $ git config --global gpg.format ssh
 $ git config --global user.signingkey /PATH/TO/.SSH/KEY.PUB
 $ git config --global commit.gpgsign true
 
-# Add a remote repository URL under an alias
+# List configured remotes and their URLs, or add a new remote under an alias
+$ git remote -v
 $ git remote add ALIAS URL
 
 # Mirror a source repository into a target repository (overwrites the target)
@@ -75,25 +87,30 @@ $ git push --mirror TARGET_REPO_URL
 ```sh
 # Stage all changes in DIR for the next commit. Replace DIR with a FILE to stage a specific file
 $ git add DIR
+$ git add -p  # Interactively stage specific chunks of changes
 
 # Unstage changes while keeping them in the working directory
-$ git reset DIR
-$ git restore --staged DIR  # Newer alternative
+$ git restore --staged DIR
 
-# Discard unstaged changes in the working directory
+# Discard unstaged changes to tracked files in the working directory
 $ git restore DIR
 
 # Temporarily save uncommitted changes, e.g., before switching branches. Omit DIR to stash all tracked changes; add -u to include untracked files
-$ git stash push DIR
+$ git stash push [DIR]
+$ git stash list  # List saved stashes
 
 # Reapply the most recent stashed changes and remove them from the stash
 $ git stash pop
 
 # Commit the staged snapshot, using MESSAGE as the commit message instead of launching a text editor
 $ git commit -m "MESSAGE"
-$ git commit --amend -m "NEW MESSAGE"  # Replace the last commit's message. Requires a force push if the commit was already pushed
+$ git commit -s -m "MESSAGE"  # Add a Signed-off-by trailer (DCO; not cryptographic signing)
 
-# Delete the FILE from the project and stage the removal for commit
+# Amend the last commit with any currently staged changes and optionally update its message. Avoid on commits already pushed to a shared branch
+$ git commit --amend -m "NEW MESSAGE"
+$ git commit --amend --no-edit  # Keep the existing commit message
+
+# Delete FILE from the project and stage the removal for commit
 $ git rm FILE
 
 # Stop tracking DIR while keeping it on disk (e.g., after adding it to .gitignore)
@@ -112,15 +129,19 @@ $ git status
 $ git diff
 $ git diff --staged  # Show staged changes
 
-# Show the changes in branchA since it diverged from branchB
-$ git diff branchB...branchA
+# Show the changes in BRANCH_A since it diverged from BRANCH_B
+$ git diff BRANCH_B...BRANCH_A
 
 # Show the commit history of the current branch
 $ git log
 $ git log -5 --oneline  # Show only the last 5 commits, one per line
+$ git log --graph --oneline --all  # Visualize branch history
 
 # Show log message and textual diff of a specific commit
 $ git show COMMIT_SHA
+
+# Show which commit and author last modified each line of FILE
+$ git blame FILE
 ```
 
 #### _Branch & Merge_
@@ -136,9 +157,14 @@ $ git branch -a  # List local and remote-tracking branches
 # Create a new local branch at the current commit
 $ git branch BRANCH
 
-# Switch to another branch and check it out into the working directory
-$ git checkout BRANCH
-$ git checkout -b BRANCH  # Create a new branch and switch to it
+# Switch to another branch (replaces git checkout for switching branches)
+$ git switch BRANCH
+$ git switch -c BRANCH  # Create a new branch and switch to it
+
+# Merge a local or remote-tracking branch (e.g., ALIAS/BRANCH) into the current branch
+$ git merge BRANCH
+$ git merge  # Merge the upstream branch into the current branch
+$ git merge --abort  # Abort a merge with conflicts
 
 # Delete a local branch. Use -D to force delete a branch that isn't merged
 $ git branch -d BRANCH
@@ -149,16 +175,13 @@ $ git branch -d BRANCH
 ```sh
 # Download commits and branches from the remote and update the remote-tracking branches (no merge)
 $ git fetch
+$ git fetch --prune  # Also remove remote-tracking branches deleted on the remote
 $ git fetch ALIAS BRANCH  # Fetch a specific BRANCH
-
-# Merge the remote-tracking branch ALIAS/BRANCH into the current branch
-$ git merge ALIAS/BRANCH
-$ git merge  # Merge the upstream branch into the current branch
 
 # Apply the changes introduced by an existing commit onto the current branch
 $ git cherry-pick COMMIT_SHA
 
-# Fetch and merge commits from the upstream branch. Essentially: git pull = git fetch + git merge
+# Fetch and integrate commits from the upstream branch (merges by default, or rebases if pull.rebase is set)
 $ git pull
 $ git pull --rebase  # Fetch and rebase the current branch onto its upstream branch
 $ git pull --rebase ALIAS BRANCH  # Fetch BRANCH and rebase the current branch onto it
@@ -176,18 +199,10 @@ $ git rebase --abort  # Abort rebase process
 $ git push  # Push to the upstream branch
 $ git push ALIAS BRANCH  # Push to BRANCH (also used to publish a local branch to the remote)
 $ git push -u ALIAS BRANCH  # Push and set ALIAS/BRANCH as the upstream branch
+$ git push --force-with-lease  # Force push only if the remote matches your local remote-tracking branch
 
 # Delete remote branch
 $ git push -d ALIAS BRANCH
-
-# Undo the most recent local commit, keeping its changes staged
-$ git reset --soft HEAD~1
-
-# Reset the staging area and working directory to the most recent commit, discarding all uncommitted changes to tracked files
-$ git reset --hard
-
-# Reset the current branch to match the remote branch, discarding local commits and changes
-$ git reset --hard ALIAS/BRANCH
 
 # Add a repository as a submodule
 $ git submodule add URL
@@ -199,12 +214,32 @@ $ git submodule update --init --recursive
 $ git submodule update --remote --recursive
 ```
 
+#### _Undo & Recover_
+
+```sh
+# Create a new commit that undoes an existing commit (safe for shared branches)
+$ git revert COMMIT_SHA
+
+# Undo the most recent local commit, keeping its changes staged
+$ git reset --soft HEAD~1
+
+# Reset the staging area and working directory to the most recent commit, discarding uncommitted changes to tracked files
+$ git reset --hard
+
+# Reset the current branch to match the remote-tracking branch, discarding local commits and changes (run git fetch first)
+$ git reset --hard ALIAS/BRANCH
+
+# Show the local history of HEAD movements (useful for recovering commits after a bad reset or rebase)
+$ git reflog
+```
+
 #### _Git hacks_
 
 ```sh
-# Delete the pushed commits after LAST_GOOD_COMMIT_SHA. Rewrites the remote history, so avoid it on shared branches
+# Delete pushed commits after LAST_GOOD_COMMIT_SHA (also discards uncommitted changes to tracked files).
+# Rewrites remote history, so avoid on shared branches (use git revert instead)
 $ git reset --hard LAST_GOOD_COMMIT_SHA
-$ git push --force
+$ git push --force-with-lease
 
 # Create an empty commit (e.g., to trigger a CI pipeline)
 $ git commit --allow-empty -m "Empty commit"
@@ -213,7 +248,8 @@ $ git commit --allow-empty -m "Empty commit"
 ## Commit message convention
 
 Following the [Conventional Commits Specification](https://www.conventionalcommits.org/), the commit message should be structured as follows:
-```sh
+
+```text
 ———————————————————————————————————————
 <type>[optional scope]: <description>
 <BLANK_LINE>
@@ -224,7 +260,8 @@ Following the [Conventional Commits Specification](https://www.conventionalcommi
 ```
 
 Find an example below:
-```sh
+
+```text
 ———————————————————————————————————————
 feat(auth): add JWT token expiration handling
 
@@ -248,4 +285,4 @@ Types (based on the Angular convention):
 - `refactor`: Code refactoring without changing functionality (e.g., improving code structure, renaming variables)
 - `perf`: Performance improvements (e.g., optimizing loops, reducing memory usage)
 - `test`: Adding or modifying tests (e.g., unit tests, integration tests)
-
+- `revert`: Reverts a previous commit
